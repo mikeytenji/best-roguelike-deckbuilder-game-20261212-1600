@@ -1,8 +1,11 @@
-// Emberlight Spire - the card pool.
-// 39 distinct cards: attacks, skills and powers in three rarities, with
+// Emberlight Spire v2 - the card pool.
+// 56 distinct cards: attacks, skills and powers in three rarities, with
 // multi-hit, area damage, status application, card draw, energy gain,
-// exhaust and persistent powers. Every card has an upgraded form (name+)
-// earned at rest sites and from lucky events.
+// exhaust and persistent powers. New in v2: POISON (damage that never
+// decays), FROST (the enemy's next attack is blunted), RETAIN (the card
+// stays in your hand at end of turn) and COMBO (bonus damage for every
+// card you already played this turn). Every card has an upgraded form
+// (name+) earned at rest sites and from lucky events.
 //
 // Effect keys understood by combat.js:
 //   dmg / hits   damage per hit, number of hits (target or all enemies)
@@ -100,6 +103,62 @@ export const CARDS = {
   grandIllumination: { name: "Grand Illumination", cost: 3, type: "skill", rarity: "rare", target: "none", art: "grand",
     text: "Draw 4 cards. Gain 2 Energy. Exhaust.", fx: { draw: 4, energy: 2, exhaust: true },
     upText: "Draw 5 cards. Gain 3 Energy. Exhaust.", up: { draw: 5, energy: 3 } },
+
+  // ---- v2: Poison / Frost / Retain / Combo --------------------------------
+  venomDart: { name: "Venom Dart", cost: 1, type: "attack", rarity: "common", target: "enemy", art: "poison",
+    text: "Deal 4 damage. Apply 3 Poison.", fx: { dmg: 4, poison: 3 },
+    upText: "Deal 6 damage. Apply 4 Poison.", up: { dmg: 6, poison: 4 } },
+  frostShard: { name: "Frost Shard", cost: 1, type: "attack", rarity: "common", target: "enemy", art: "frost",
+    text: "Deal 5 damage. Apply 2 Frost.", fx: { dmg: 5, frost: 2 },
+    upText: "Deal 7 damage. Apply 3 Frost.", up: { dmg: 7, frost: 3 } },
+  patientFlame: { name: "Patient Flame", cost: 1, type: "skill", rarity: "common", target: "none", art: "retain",
+    text: "Gain 7 Block. Retain.", fx: { block: 7, retain: true },
+    upText: "Gain 10 Block. Retain.", up: { block: 10 } },
+  quickJab: { name: "Quick Jab", cost: 0, type: "attack", rarity: "common", target: "enemy", art: "combo",
+    text: "Deal 3 damage. Combo: +2 per card played before it.", fx: { dmg: 3, comboPer: 2 },
+    upText: "Deal 4 damage. Combo: +3 per card played before it.", up: { dmg: 4, comboPer: 3 } },
+  dawnWard: { name: "Dawn Ward", cost: 1, type: "skill", rarity: "common", target: "none", art: "sun",
+    text: "Gain 6 Block. Heal 2 HP.", fx: { block: 6, heal: 2 },
+    upText: "Gain 9 Block. Heal 3 HP.", up: { block: 9, heal: 3 } },
+  toxicBloom: { name: "Toxic Bloom", cost: 1, type: "skill", rarity: "uncommon", target: "enemy", art: "venom",
+    text: "Apply 6 Poison.", fx: { poison: 6 },
+    upText: "Apply 9 Poison.", up: { poison: 9 } },
+  shatterIce: { name: "Shatter Ice", cost: 2, type: "attack", rarity: "uncommon", target: "enemy", art: "glacier",
+    text: "Deal 8 damage. +8 more if the enemy is Frosted.", fx: { dmg: 8, frostBonus: 8 },
+    upText: "Deal 11 damage. +11 more if Frosted.", up: { dmg: 11, frostBonus: 11 } },
+  comboRush: { name: "Combo Rush", cost: 1, type: "attack", rarity: "uncommon", target: "enemy", art: "combo",
+    text: "Deal 3 damage twice. Combo: +1 per card played before it.", fx: { dmg: 3, hits: 2, comboPer: 1 },
+    upText: "Deal 4 damage twice. Combo: +2 per card before it.", up: { dmg: 4, comboPer: 2 } },
+  heldLight: { name: "Held Light", cost: 0, type: "skill", rarity: "uncommon", target: "none", art: "retain",
+    text: "Gain 1 Energy. Draw 1 card. Retain.", fx: { energy: 1, draw: 1, retain: true },
+    upText: "Gain 2 Energy. Draw 1 card. Retain.", up: { energy: 2 } },
+  blizzardVeil: { name: "Blizzard Veil", cost: 2, type: "attack", rarity: "uncommon", target: "all", art: "frost",
+    text: "Deal 6 damage and apply 2 Frost to ALL enemies.", fx: { dmg: 6, frost: 2 },
+    upText: "Deal 9 damage and apply 3 Frost to ALL.", up: { dmg: 9, frost: 3 } },
+  plagueWind: { name: "Plague Wind", cost: 2, type: "skill", rarity: "uncommon", target: "all", art: "venom",
+    text: "Apply 4 Poison and 1 Weak to ALL enemies.", fx: { poison: 4, weak: 1 },
+    upText: "Apply 6 Poison and 2 Weak to ALL.", up: { poison: 6, weak: 2 } },
+  risingTempo: { name: "Rising Tempo", cost: 1, type: "power", rarity: "uncommon", target: "none", art: "combo",
+    text: "Every 3rd card you play each turn gains 1 Energy.", fx: { tempo: true },
+    upText: "Every 3rd card gains 1 Energy and draws 1.", up: { tempoDraw: true } },
+  venomHeart: { name: "Venom Heart", cost: 2, type: "power", rarity: "rare", target: "none", art: "poison",
+    text: "At the start of your turn, apply 3 Poison to ALL enemies.", fx: { poisonPerTurn: 3 },
+    upText: "Apply 5 Poison to ALL each turn.", up: { poisonPerTurn: 5 } },
+  absoluteZero: { name: "Absolute Zero", cost: 2, type: "skill", rarity: "rare", target: "all", art: "glacier",
+    text: "Apply 4 Frost to ALL enemies. Gain 10 Block.", fx: { frost: 4, block: 10 },
+    upText: "Apply 6 Frost to ALL. Gain 14 Block.", up: { frost: 6, block: 14 } },
+  grandCombo: { name: "Grand Combo", cost: 2, type: "attack", rarity: "rare", target: "enemy", art: "aurora",
+    text: "Deal 6 damage. Combo: +4 per card played before it.", fx: { dmg: 6, comboPer: 4 },
+    upText: "Deal 9 damage. Combo: +5 per card before it.", up: { dmg: 9, comboPer: 5 } },
+  dawnSovereignty: { name: "Dawn Sovereignty", cost: 2, type: "power", rarity: "rare", target: "none", art: "sun",
+    text: "Gain 2 Strength, 2 Dexterity and 4 Block each turn.", fx: { str: 2, dex: 2, blockPerTurn: 4 },
+    upText: "Gain 3 Strength, 3 Dexterity, 6 Block each turn.", up: { str: 3, dex: 3, blockPerTurn: 6 } },
+  acidRain: { name: "Acid Rain", cost: 2, type: "attack", rarity: "uncommon", target: "all", art: "tide", cls: "alchemist",
+    text: "Deal 5 damage and apply 3 Poison to ALL enemies.", fx: { dmg: 5, poison: 3 },
+    upText: "Deal 7 damage and apply 5 Poison to ALL.", up: { dmg: 7, poison: 5 } },
+  auroraChart: { name: "Aurora Chart", cost: 1, type: "skill", rarity: "uncommon", target: "all", art: "aurora", cls: "cartographer",
+    text: "Apply 2 Frost to ALL enemies. Draw 2 cards.", fx: { frost: 2, draw: 2 },
+    upText: "Apply 3 Frost to ALL. Draw 3 cards.", up: { frost: 3, draw: 3 } },
 
   // ---- class signatures ---------------------------------------------------
   keeperOath: { name: "Keeper's Oath", cost: 1, type: "power", rarity: "uncommon", target: "none", art: "oath", cls: "keeper",

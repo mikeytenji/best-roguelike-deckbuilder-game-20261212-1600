@@ -1,9 +1,12 @@
-// Emberlight Spire - hand-in program (Node 22, standard library only).
-// Copies the static game (game/) and its screenshots (screenshots/)
-// from this repository into the output directory and writes
-// dossier.json there with the vendored make.fun library, exactly as
-// the competition requires. MAKEFUN_OUTPUT_DIR stands in for /output
-// when running locally:  MAKEFUN_OUTPUT_DIR=out node main.ts
+// Emberlight Spire v2 (DAWN edition) - hand-in program (Node 22,
+// standard library only). The game is a 56-card roguelike deckbuilder:
+// 3 keepers, 15-floor lane map, Poison/Frost/Retain/Combo combat,
+// 21 relics, Ascension difficulty and a graded victory screen.
+// Copies the static game (game/) and its four screenshots
+// (01-title, 02-combat, 03-map, 04-victory) into the output directory
+// and writes dossier.json there with the vendored make.fun library,
+// exactly as the competition requires. MAKEFUN_OUTPUT_DIR stands in
+// for /output when running locally:  MAKEFUN_OUTPUT_DIR=out node main.ts
 
 import { cpSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -32,4 +35,4 @@ const caps: DossierCaps = {
 };
 
 writeFileSync(join(outputDir, "dossier.json"), buildDossier(outputDir, caps));
-console.log("Emberlight Spire: game, screenshots and dossier.json written to " + outputDir);
+console.log("Emberlight Spire v2: game, 4 screenshots and dossier.json written to " + outputDir);

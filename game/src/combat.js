@@ -1,7 +1,8 @@
-// Emberlight Spire - turn-based combat engine.
+// Emberlight Spire v2 - turn-based combat engine.
 // Energy, hand, draw / discard / exhaust piles, block, status effects
-// (Burn, Weak, Vulnerable, Strength, Dexterity, Frail, Regen, Thorns),
-// enemy intents that execute exactly as shown, potions and relic hooks.
+// (Burn, Poison, Frost, Weak, Vulnerable, Strength, Dexterity, Frail,
+// Regen, Thorns), Retain cards, Combo scaling, enemy intents that
+// execute exactly as shown, potions and relic hooks.
 
 import { cardFx, CARDS } from "./data-cards.js";
 import { ENEMIES, rollEncounter, spawnEnemy, advanceIntent } from "./data-enemies.js";
@@ -14,9 +15,10 @@ export function startCombat(run, kind) {
     kind, turn: 0, energy: 0, maxEnergy: 3,
     hand: [], drawPile: rng.shuffle(run.deck.map((c) => ({ uid: c.uid, id: c.id, up: c.up }))),
     discardPile: [], exhaustPile: [],
-    enemies: enemyIds.map((id) => spawnEnemy(rng, id, run.floor)),
+    enemies: enemyIds.map((id) => spawnEnemy(rng, id, run.floor, run.ascension)),
     playerBlock: 0, str: 0, dex: 0, regen: 0, thorns: 0,
     emberEnergy: 0, blockPerTurn: 0, burnStays: false,
+    tempo: false, tempoDraw: false, poisonPerTurn: 0, comboBest: 0,
     weak: 0, frail: 0, vuln: 0,
     cardsPlayedThisTurn: 0, firstBlockDoubled: false, mistCloakReady: hasRelic(run, "mistCloak"),
     log: [], over: false, won: false, busy: false,
@@ -27,6 +29,10 @@ export function startCombat(run, kind) {
   if (hasRelic(run, "ashVial") || run.classId === "alchemist") {
     for (const e of combat.enemies) e.burn += 2;
   }
+  if (hasRelic(run, "venomCharm")) for (const e of combat.enemies) e.poison += 3;
+  if (hasRelic(run, "frostHeart")) for (const e of combat.enemies) e.frost += 2;
+  if (hasRelic(run, "prismGem")) { combat.str += 1; combat.dex += 1; }
+  if (hasRelic(run, "dawnAnchor")) combat.blockPerTurn += 6;
   for (const e of combat.enemies) advanceIntent(e);
   beginPlayerTurn(run, combat, true);
   return combat;
@@ -34,7 +40,12 @@ export function startCombat(run, kind) {
 
 export function beginPlayerTurn(run, combat, firstTurn) {
   combat.turn += 1;
+  run.turns = (run.turns || 0) + 1;
   combat.cardsPlayedThisTurn = 0;
+  if (combat.poisonPerTurn) {
+    for (const e of livingEnemies(combat)) e.poison += combat.poisonPerTurn;
+    combat.log.push("Venom Heart: Poison spreads to every spirit.");
+  }
   if (!firstTurn) {
     if (hasRelic(run, "ironWick")) combat.playerBlock = Math.floor(combat.playerBlock / 2);
     else combat.playerBlock = 0;
@@ -48,6 +59,7 @@ export function beginPlayerTurn(run, combat, firstTurn) {
     if (healed > 0) combat.log.push("Regenerated " + healed + " HP.");
   }
   let drawCount = 5;
+  if (hasRelic(run, "skyBoots")) drawCount += 1;
   if (firstTurn && (run.classId === "cartographer" || hasRelic(run, "windCompass"))) drawCount += 1;
   drawCards(run, combat, drawCount);
   combat.log.push("Turn " + combat.turn + " - your move, keeper.");
@@ -109,11 +121,14 @@ export function playCard(run, combat, handIndex, targetUid) {
   if (def.cost > combat.energy) return { ok: false, reason: "energy", events: [] };
   const fx = cardFx(card);
   const events = [];
+  const comboBefore = combat.cardsPlayedThisTurn; // COMBO counts cards before this one
   combat.energy -= def.cost;
   combat.hand.splice(handIndex, 1);
   combat.cardsPlayedThisTurn += 1;
+  combat.comboBest = Math.max(combat.comboBest, combat.cardsPlayedThisTurn);
   run.cardsPlayed += 1;
-  combat.log.push("Played " + def.name + (card.up ? "+" : "") + ".");
+  combat.log.push("Played " + def.name + (card.up ? "+" : "") +
+    (comboBefore >= 2 ? " (COMBO x" + (comboBefore + 1) + "!)" : "") + ".");
 
   if (fx.selfDmg) {
     run.hp -= fx.selfDmg;
@@ -130,6 +145,9 @@ export function playCard(run, combat, handIndex, targetUid) {
   if (fx.ember) combat.emberEnergy += fx.ember;
   if (fx.blockPerTurn) combat.blockPerTurn += fx.blockPerTurn;
   if (fx.burnStays) combat.burnStays = true;
+  if (fx.tempo) combat.tempo = true;
+  if (fx.tempoDraw) { combat.tempo = true; combat.tempoDraw = true; }
+  if (fx.poisonPerTurn) combat.poisonPerTurn += fx.poisonPerTurn;
   if (fx.energy) combat.energy += fx.energy;
   if (fx.heal) {
     const healed = Math.min(run.maxHp - run.hp, fx.heal);
@@ -157,11 +175,15 @@ export function playCard(run, combat, handIndex, targetUid) {
       for (let h = 0; h < hits; h++) {
         if (enemy.dead) break;
         let dmg = fx.dmg + combat.str;
+        if (fx.comboPer) dmg += fx.comboPer * comboBefore;
+        if (fx.frostBonus && enemy.frost > 0 && h === 0) dmg += fx.frostBonus;
         if (combat.weak > 0) dmg = Math.floor(dmg * 0.75);
         damageEnemy(run, combat, enemy, Math.max(0, dmg), events);
       }
     }
     if (fx.burn) enemy.burn += fx.burn;
+    if (fx.poison) enemy.poison += fx.poison;
+    if (fx.frost) enemy.frost += fx.frost;
     if (fx.weak) enemy.weak += fx.weak;
     if (fx.vuln) enemy.vuln += fx.vuln;
     if (enemy.dead) killedAny = true;
@@ -176,6 +198,15 @@ export function playCard(run, combat, handIndex, targetUid) {
   if (hasRelic(run, "echoBell") && combat.cardsPlayedThisTurn % 3 === 0) {
     drawCards(run, combat, 1);
     combat.log.push("Echo Bell rings: draw 1.");
+  }
+  if (combat.tempo && combat.cardsPlayedThisTurn % 3 === 0) {
+    combat.energy += 1;
+    if (combat.tempoDraw) drawCards(run, combat, 1);
+    combat.log.push("Rising Tempo: +1 Energy" + (combat.tempoDraw ? ", draw 1." : "."));
+  }
+  if (hasRelic(run, "tempoMetronome") && combat.cardsPlayedThisTurn % 4 === 0) {
+    drawCards(run, combat, 1);
+    combat.log.push("Tempo Metronome ticks: draw 1.");
   }
 
   if (def.type === "power" || fx.exhaust) combat.exhaustPile.push(card);
@@ -203,6 +234,14 @@ export function usePotion(run, combat, slot) {
   } else if (id === "galeDraught") {
     combat.energy += 2;
     drawCards(run, combat, 2);
+  } else if (id === "venomFlask") {
+    for (const e of livingEnemies(combat)) e.poison += 7;
+    combat.log.push("Venom Flask coats every spirit in poison!");
+  } else if (id === "frostFlask") {
+    for (const e of livingEnemies(combat)) e.frost += 4;
+    const gained = gainBlock(run, combat, 8);
+    events.push({ type: "playerBlock", amount: gained });
+    combat.log.push("Frost Flask freezes the battlefield!");
   }
   checkCombatEnd(run, combat, events);
   return { ok: true, events };
@@ -235,8 +274,11 @@ function hurtPlayer(run, combat, raw, events, sourceName) {
 export function endPlayerTurn(run, combat) {
   const events = [];
   if (combat.over) return events;
-  combat.discardPile.push(...combat.hand);
-  combat.hand = [];
+  // RETAIN cards stay in hand; everything else is discarded.
+  const retained = combat.hand.filter((c) => cardFx(c).retain);
+  combat.discardPile.push(...combat.hand.filter((c) => !cardFx(c).retain));
+  combat.hand = retained;
+  if (retained.length) combat.log.push("Retain: " + retained.length + " card(s) stay in hand.");
 
   for (const enemy of livingEnemies(combat)) {
     // Burn ticks before the enemy acts.
@@ -253,6 +295,18 @@ export function endPlayerTurn(run, combat) {
         continue;
       }
     }
+    // Poison ticks too - and unlike Burn it never decays.
+    if (enemy.poison > 0) {
+      enemy.hp -= enemy.poison;
+      events.push({ type: "enemyBurn", uid: enemy.uid, amount: enemy.poison });
+      combat.log.push(enemy.name + " suffers " + enemy.poison + " Poison.");
+      if (enemy.hp <= 0) {
+        enemy.dead = true;
+        run.kills += 1;
+        events.push({ type: "enemyDie", uid: enemy.uid, name: enemy.name });
+        continue;
+      }
+    }
     const intent = enemy.intent;
     if (!intent) continue;
     enemy.block = 0; // enemy block expires as it acts, like yours
@@ -261,6 +315,8 @@ export function endPlayerTurn(run, combat) {
       for (let h = 0; h < hits; h++) {
         let dmg = intent.dmg + enemy.str;
         if (enemy.weak > 0) dmg = Math.floor(dmg * 0.75);
+        // FROST blunts every hit by 1 per stack, then thaws by 1.
+        if (enemy.frost > 0) dmg = Math.max(0, dmg - enemy.frost);
         hurtPlayer(run, combat, Math.max(0, dmg), events, enemy.name);
         if (combat.thorns > 0) damageEnemy(run, combat, enemy, combat.thorns, events);
         if (run.hp <= 0) break;
@@ -281,7 +337,7 @@ export function endPlayerTurn(run, combat) {
       events.push({ type: "playerDebuff" });
     } else if (intent.kind === "summon") {
       if (livingEnemies(combat).length < 3) {
-        const minion = spawnEnemy(run.rng, run.rng.pick(["gustImp", "staticJelly", "sootMoth"]), run.floor);
+        const minion = spawnEnemy(run.rng, run.rng.pick(["gustImp", "staticJelly", "sootMoth"]), run.floor, run.ascension);
         advanceIntent(minion);
         combat.enemies.push(minion);
         combat.log.push(enemy.name + " summons a " + minion.name + "!");
@@ -305,6 +361,7 @@ export function endPlayerTurn(run, combat) {
     }
     if (enemy.weak > 0) enemy.weak -= 1;
     if (enemy.vuln > 0) enemy.vuln -= 1;
+    if (enemy.frost > 0) enemy.frost -= 1;
     advanceIntent(enemy);
     if (run.hp <= 0) break;
   }
@@ -342,8 +399,10 @@ export function checkCombatEnd(run, combat, events) {
     combat.over = true;
     combat.won = true;
     combat.log.push("The storm breaks. The way up is clear.");
-    run.hp = Math.min(run.maxHp, run.hp + 5 + (hasRelic(run, "sunDial") ? 3 : 0));
-    combat.log.push("Your lantern mends you for 5 HP after battle.");
+    const mend = Math.max(0, 5 + (hasRelic(run, "sunDial") ? 3 : 0) +
+      (hasRelic(run, "moonLantern") ? 4 : 0) - ((run.ascension || 0) >= 3 ? 3 : 0));
+    run.hp = Math.min(run.maxHp, run.hp + mend);
+    combat.log.push("Your lantern mends you for " + mend + " HP after battle.");
   }
 }
 

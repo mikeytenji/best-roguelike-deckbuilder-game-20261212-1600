@@ -1,71 +1,88 @@
-// Emberlight Spire - run state and the branching room map.
-// A run climbs 13 floors of floating islands to the Storm Sovereign.
-// The map is a layered node graph: pick your path room by room through
-// battles, elites, rests, shops, events and treasure - the boss at the
-// top ends the run, one way or the other.
+// Emberlight Spire v2 - run state and the branching room map.
+// A run climbs 15 floors of floating islands to the Storm Sovereign.
+// The map is a clean column graph: rooms sit in four fixed lanes and
+// paths only step to the same or a neighbouring lane, so the route up
+// reads at a glance - no crossing spaghetti. Ascension levels make
+// enemies tougher for a bigger score.
 
 import { makeRng } from "./rng.js";
 import { CLASSES, CARDS, makeCard, rollRewardCards, rewardPool } from "./data-cards.js";
 import { RELICS, POTIONS, EVENTS } from "./data-relics.js";
 
-export const MAP_FLOORS = 13; // floor 13 is the boss
+export const MAP_FLOORS = 15; // floor 15 is the boss
+export const ASCENSION_LEVELS = [
+  { level: 0, name: "DAWN", text: "The classic climb" },
+  { level: 1, name: "ASC 1", text: "Enemies +12% HP" },
+  { level: 2, name: "ASC 2", text: "+12% HP, enemies +1 STR" },
+  { level: 3, name: "ASC 3", text: "+36% HP, +1 STR, less healing" },
+];
 export const ROOM_LABELS = {
   battle: "BATTLE", elite: "ELITE", rest: "REST", shop: "SHOP",
   event: "EVENT", treasure: "TREASURE", boss: "BOSS",
 };
 
-export function newRun(classId, seedText) {
+export function newRun(classId, seedText, ascension) {
   const cls = CLASSES[classId];
-  const rng = makeRng(seedText + ":" + classId);
+  const asc = Math.max(0, Math.min(3, ascension || 0));
+  const rng = makeRng(seedText + ":" + classId + ":asc" + asc);
   const run = {
-    classId, seed: seedText, rng,
+    classId, seed: seedText, rng, ascension: asc,
     hp: cls.hp, maxHp: cls.hp, gold: 99,
     deck: cls.deck.map((id) => makeCard(id)),
-    relics: [cls.relic], potions: ["fireFlask", null, null],
+    relics: [cls.relic], potions: ["fireFlask", "venomFlask", null],
     floor: 0, nodeId: null, map: null,
-    kills: 0, cardsPlayed: 0, damageDealt: 0, startedAt: Date.now(),
+    kills: 0, cardsPlayed: 0, damageDealt: 0, turns: 0, startedAt: Date.now(),
     removeCost: 75, phoenixUsed: false, score: 0,
   };
   run.map = generateMap(rng);
   return run;
 }
 
-// Layered graph: each floor holds 3-4 rooms, edges link to the next
-// floor's nearest rooms so paths braid, cross and force real choices.
+// Clean lane graph: four fixed lanes (x = 0.16 / 0.39 / 0.62 / 0.85).
+// Each floor fills 3-4 lanes; a room links only upward to the same or
+// a neighbouring lane, so paths braid gently and never cross the map.
+export const MAP_LANES = [0.16, 0.39, 0.62, 0.85];
 export function generateMap(rng) {
   const floors = [];
   let nextId = 0;
   for (let floor = 1; floor <= MAP_FLOORS; floor++) {
     const isBoss = floor === MAP_FLOORS;
-    const count = isBoss ? 1 : rng.range(3, 4);
-    const row = [];
-    for (let i = 0; i < count; i++) {
-      row.push({
-        id: nextId++, floor,
-        x: count === 1 ? 0.5 : 0.13 + (0.74 * i) / (count - 1) + (floor % 2 ? 0.035 : -0.035) + rng.range(-4, 4) / 100,
-        type: roomTypeForFloor(rng, floor, i, count),
-        next: [], visited: false,
-      });
+    let lanes;
+    if (isBoss) lanes = [1.5]; // boss sits centre-top, lane 1.5 = x 0.505
+    else if (floor === 1) lanes = [0, 1, 2, 3];
+    else {
+      lanes = [0, 1, 2, 3].filter(() => rng.chance(0.86));
+      if (lanes.length < 3) lanes = [0, 1, 2, 3].filter((l) => l !== rng.range(0, 3));
     }
+    const row = lanes.map((lane, i) => ({
+      id: nextId++, floor, lane,
+      x: isBoss ? 0.505 : MAP_LANES[lane],
+      type: roomTypeForFloor(rng, floor, i, lanes.length),
+      next: [], visited: false,
+    }));
     floors.push(row);
   }
   for (let f = 0; f < floors.length - 1; f++) {
     const row = floors[f];
     const above = floors[f + 1];
     for (const node of row) {
-      const sorted = above.slice().sort((a, b) => Math.abs(a.x - node.x) - Math.abs(b.x - node.x));
-      node.next.push(sorted[0].id);
-      if (sorted[1] && rng.chance(0.65)) node.next.push(sorted[1].id);
-      if (sorted[2] && rng.chance(0.18)) node.next.push(sorted[2].id);
+      const near = above
+        .filter((t) => Math.abs(t.lane - node.lane) <= 1)
+        .sort((a, b) => Math.abs(a.lane - node.lane) - Math.abs(b.lane - node.lane));
+      const pool = near.length ? near : above;
+      node.next.push(pool[0].id);
+      if (pool[1] && rng.chance(0.55)) node.next.push(pool[1].id);
     }
-    // Guarantee every room above is reachable from somewhere below.
+    // Guarantee every room above is reachable from a neighbouring lane.
     for (const target of above) {
       const linked = row.some((n) => n.next.includes(target.id));
       if (!linked) {
-        const nearest = row.slice().sort((a, b) => Math.abs(a.x - target.x) - Math.abs(b.x - target.x))[0];
-        nearest.next.push(target.id);
+        const nearest = row.slice()
+          .sort((a, b) => Math.abs(a.lane - target.lane) - Math.abs(b.lane - target.lane))[0];
+        if (!nearest.next.includes(target.id)) nearest.next.push(target.id);
       }
     }
+    for (const node of row) node.next = Array.from(new Set(node.next));
   }
   const byId = {};
   for (const row of floors) for (const node of row) byId[node.id] = node;
@@ -76,7 +93,8 @@ function roomTypeForFloor(rng, floor, index, count) {
   if (floor === MAP_FLOORS) return "boss";
   if (floor === 1) return "battle";
   if (floor === MAP_FLOORS - 1) return index === Math.floor(count / 2) ? "rest" : rng.weighted([["rest", 2], ["shop", 1], ["battle", 1]]);
-  if (floor === 6 && index === 1) return "treasure";
+  if (floor === 7 && index === 1) return "treasure";
+  if (floor === 11 && index === count - 1) return "elite";
   const weights = [
     ["battle", 44], ["elite", floor >= 4 ? 13 : 0], ["rest", 13],
     ["shop", 11], ["event", 14], ["treasure", 5],
@@ -139,6 +157,7 @@ export function battleRewards(run, kind) {
   const rng = run.rng;
   let gold = kind === "boss" ? 120 : kind === "elite" ? rng.range(38, 55) : rng.range(14, 26);
   if (hasRelic(run, "gildedAbacus")) gold = Math.round(gold * 1.25);
+  if (hasRelic(run, "moonLantern")) gold = Math.round(gold * 1.1);
   const choices = hasRelic(run, "luckyCoin") ? 4 : 3;
   return {
     gold,
@@ -191,8 +210,8 @@ export function applyEventChoice(run, choice) {
     notes.push((fx.maxHp > 0 ? "Gained " : "Lost ") + Math.abs(fx.maxHp) + " Max HP.");
   }
   if (fx.gold) {
-    run.gold += fx.gold;
-    notes.push("Gained " + fx.gold + " Gold.");
+    run.gold = Math.max(0, run.gold + fx.gold);
+    notes.push((fx.gold > 0 ? "Gained " : "Paid ") + Math.abs(fx.gold) + " Gold.");
   }
   if (fx.relic) {
     const id = rollRelic(run);
@@ -226,8 +245,17 @@ export function runScore(run, won) {
   const minutes = Math.max(1, Math.round((Date.now() - run.startedAt) / 60000));
   let score = run.floor * 120 + run.kills * 45 + run.deck.length * 12 + run.relics.length * 90;
   score += Math.max(0, 400 - minutes * 8);
+  score += (run.ascension || 0) * 600;
   if (won) score += 1500 + run.hp * 10;
   return score;
+}
+
+export function runGrade(run, won, score) {
+  if (!won) return run.floor >= 11 ? "C" : run.floor >= 7 ? "D" : "E";
+  if (score >= 5200) return "S";
+  if (score >= 4400) return "A";
+  if (score >= 3600) return "B";
+  return "C";
 }
 
 export function formatRunTime(run) {

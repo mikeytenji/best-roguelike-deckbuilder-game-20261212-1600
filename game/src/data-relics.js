@@ -32,6 +32,20 @@ export const RELICS = {
     text: "Gain 1 Strength at the start of each combat." },
   mistCloak: { name: "Mist Cloak", icon: "CLOAK", color: "#b388ff",
     text: "The first attack against you each combat deals 0 damage." },
+  venomCharm: { name: "Venom Charm", icon: "LEAF", color: "#65b81e",
+    text: "Enemies start each combat with 3 Poison." },
+  frostHeart: { name: "Frost Heart", icon: "SNOW", color: "#38b6e8",
+    text: "Enemies start each combat with 2 Frost." },
+  tempoMetronome: { name: "Tempo Metronome", icon: "STAR", color: "#f2762e",
+    text: "Every 4th card you play each turn draws 1 card." },
+  dawnAnchor: { name: "Dawn Anchor", icon: "ANCHOR", color: "#0e7d6b",
+    text: "Gain 6 Block at the start of each of your turns." },
+  prismGem: { name: "Prism Gem", icon: "GEM", color: "#c21847",
+    text: "Gain 1 Strength and 1 Dexterity in every combat." },
+  skyBoots: { name: "Sky Boots", icon: "BOOT", color: "#b3540e",
+    text: "Draw 1 extra card every turn." },
+  moonLantern: { name: "Moon Lantern", icon: "MOON", color: "#7a3fa0",
+    text: "Heal 4 HP after every battle and gain 10% more Gold." },
 };
 
 export const POTIONS = {
@@ -43,6 +57,10 @@ export const POTIONS = {
     text: "Heal 14 HP." },
   galeDraught: { name: "Gale Draught", icon: "DRAUGHT", color: "#7fe7d2",
     text: "Gain 2 Energy and draw 2 cards." },
+  venomFlask: { name: "Venom Flask", icon: "VIAL", color: "#65b81e",
+    text: "Apply 7 Poison to ALL enemies." },
+  frostFlask: { name: "Frost Flask", icon: "SNOW", color: "#38b6e8",
+    text: "Apply 4 Frost to ALL enemies and gain 8 Block." },
 };
 
 // Event rooms: a short story with 2-3 choices, each with a real cost
@@ -82,5 +100,19 @@ export const EVENTS = [
       { label: "Trade a weakness for strength", detail: "Remove a random card, upgrade a random card", fx: { removeRandom: true, upgradeRandom: true } },
       { label: "Drink deep", detail: "Gain 8 Max HP, take 8 damage", fx: { maxHp: 8, hp: -8 } },
       { label: "Break the reflection", detail: "Gain 40 Gold", fx: { gold: 40 } },
+    ] },
+  { id: "auroraGate", title: "The Aurora Gate",
+    body: "Ribbons of dawn-light braid into an arch. Walking through feels like being remembered by the sun.",
+    choices: [
+      { label: "Walk through slowly", detail: "Gain 10 Max HP, lose 30 Gold", fx: { maxHp: 10, gold: -30 } },
+      { label: "Bottle a ribbon of light", detail: "Gain a potion and 35 Gold", fx: { potion: true, gold: 35 } },
+      { label: "Study the braid", detail: "Upgrade a random card", fx: { upgradeRandom: true } },
+    ] },
+  { id: "sleepingDragon", title: "The Sleeping Gale Dragon",
+    body: "A young gale dragon snores on a pile of stolen sunrises. One sunrise is loose, right by its claw.",
+    choices: [
+      { label: "Steal the sunrise", detail: "Gain a rare card, take 9 damage", fx: { rareCard: true, hp: -9 } },
+      { label: "Trade gold for warmth", detail: "Lose 50 Gold, heal 20 HP", fx: { gold: -50, heal: 20 } },
+      { label: "Tiptoe away", detail: "Gain 25 Gold from its scattered hoard", fx: { gold: 25 } },
     ] },
 ];

@@ -1,17 +1,19 @@
-// Emberlight Spire - game controller.
-// Wires the title, map, combat, reward, shop, rest, event, treasure
-// and end screens together; resolves card plays and enemy turns with
-// floating damage numbers, particles, shakes and synthesized sound.
+// Emberlight Spire v2 - game controller (DAWN edition).
+// Wires the title poster, map, combat, reward, shop, rest, event,
+// treasure and victory screens together; resolves card plays and
+// enemy turns with floating damage numbers, particles, shakes and
+// synthesized sound. Ascension difficulty is chosen on the title.
 //
-// A ?scene=cover|map|reward|boss&seed=... URL opens a staged moment
+// A ?scene=title|combat|map|victory&seed=... URL opens a staged moment
 // of a real run (used for the entry screenshots); normal play needs
 // no parameters at all.
 
 import { CARDS, CLASSES, makeCard } from "./data-cards.js";
 import { RELICS, POTIONS } from "./data-relics.js";
 import { newRun, enterNode, battleRewards, shopStock, rollEvent, applyEventChoice,
-  gainRelic, rollRelic, gainPotion, runScore, formatRunTime, hasRelic } from "./state.js";
+  gainRelic, rollRelic, gainPotion, runScore, runGrade, formatRunTime, hasRelic } from "./state.js";
 import { startCombat, playCard, usePotion, endPlayerTurn, livingEnemies } from "./combat.js";
+import { spawnEnemy, advanceIntent } from "./data-enemies.js";
 import { titleHtml, mapHtml, combatHtml, rewardHtml, shopHtml, restHtml,
   eventHtml, treasureHtml, deckOverlayHtml, endHtml, esc } from "./render.js";
 import { bindKeyboard } from "./input.js";
@@ -23,6 +25,7 @@ const stage = document.getElementById("stage");
 const app = {
   screen: "title",
   selectedClass: "keeper",
+  ascension: 0,
   seedText: randomSeedText(),
   run: null,
   combat: null,
@@ -51,7 +54,7 @@ function toast(message) {
 
 function render() {
   let html = "";
-  if (app.screen === "title") html = titleHtml(app.selectedClass, app.seedText);
+  if (app.screen === "title") html = titleHtml(app.selectedClass, app.seedText, app.ascension);
   else if (app.screen === "map") html = mapHtml(app.run);
   else if (app.screen === "combat") html = combatHtml(app.run, app.combat, app.selectedIndex);
   else if (app.screen === "reward") html = rewardHtml(app.run, app.reward);
@@ -60,7 +63,8 @@ function render() {
   else if (app.screen === "event") html = eventHtml(app.run, app.event);
   else if (app.screen === "treasure") html = treasureHtml(app.run, app.treasure.relic, app.treasure.gold);
   else if (app.screen === "end") {
-    html = endHtml(app.run, app.won, runScore(app.run, app.won), formatRunTime(app.run));
+    const score = runScore(app.run, app.won);
+    html = endHtml(app.run, app.won, score, formatRunTime(app.run), runGrade(app.run, app.won, score));
   }
   if (app.overlay && app.run) {
     html += deckOverlayHtml(app.run, app.overlay.title, app.overlay.action, app.overlay.filter);
@@ -181,15 +185,15 @@ function playEvents(events) {
 }
 
 // ---------- run flow ----------
-function beginRun(classId, seedText) {
-  app.run = newRun(classId, seedText);
+function beginRun(classId, seedText, ascension) {
+  app.run = newRun(classId, seedText, ascension === undefined ? app.ascension : ascension);
   app.combat = null;
   app.selectedIndex = null;
   app.overlay = null;
   app.screen = "map";
   sfx.power();
   render();
-  toast("Floor 1: pick a glowing room. The Storm Sovereign waits on floor 13.");
+  toast("Floor 1: pick an orange room. The Storm Sovereign waits on floor 15.");
 }
 
 function enterRoom(nodeId) {
@@ -299,6 +303,7 @@ function doEndTurn() {
 // ---------- actions ----------
 const actions = {
   "pick-class": (el) => { app.selectedClass = el.dataset.class; sfx.click(); render(); },
+  "pick-asc": (el) => { app.ascension = Number(el.dataset.asc); sfx.click(); render(); },
   "start-run": () => {
     const input = document.getElementById("seed-input");
     const seed = input && input.value.trim() ? input.value.trim() : randomSeedText();
@@ -420,7 +425,7 @@ const actions = {
     app.run = null;
     render();
   },
-  "replay-seed": () => beginRun(app.run.classId, app.run.seed),
+  "replay-seed": () => beginRun(app.run.classId, app.run.seed, app.run.ascension),
 };
 
 stage.addEventListener("pointerdown", () => startMusic(), { once: true });
@@ -484,12 +489,166 @@ bindKeyboard((cmd) => {
     app.overlay = app.overlay ? null : { title: "YOUR DECK", action: "close-overlay", filter: null };
     render();
   } else if (cmd.type === "map" && app.run && app.screen === "combat") {
-    toast("Floor " + app.run.floor + " of 13 - finish this battle to return to the room map.");
+    toast("Floor " + app.run.floor + " of 15 - finish this battle to return to the room map.");
   } else if (cmd.type === "restart" && app.screen === "end") actions["new-run"]();
 });
 
 // ---------- staged scenes for screenshots (real run state) ----------
+// title = the poster, combat = dense mid-turn fight, map = clean lane
+// map mid-run, victory = end screen with score and grade.
 function stageScene(scene, seed) {
+  const seedText = seed || "ember-dawn-4213";
+  if (scene === "title" || scene === "cover") {
+    app.selectedClass = "keeper";
+    app.ascension = 1;
+    app.seedText = seedText;
+    app.screen = "title";
+    app.toast = null;
+    render();
+    return;
+  }
+  beginRun("keeper", seedText, 0);
+  app.toast = null;
+  const run = app.run;
+  if (scene === "map") {
+    run.deck.push(makeCard("twinComets"), makeCard("venomDart"), makeCard("stokeTheCore"),
+      makeCard("firestormFan"), makeCard("patientFlame"), makeCard("quickJab"));
+    run.deck[3].up = true;
+    run.relics.push("stormGlass", "echoBell", "venomCharm");
+    run.potions = ["fireFlask", "frostFlask", null];
+    run.gold = 214;
+    run.hp = 66;
+    let node = run.map.floors[0][1];
+    for (let f = 0; f < 7; f++) {
+      node.visited = true;
+      run.nodeId = node.id;
+      run.floor = node.floor;
+      node = run.map.byId[node.next[0]];
+    }
+    app.screen = "map";
+    render();
+    return;
+  }
+  if (scene === "victory" || scene === "end") {
+    run.floor = 15;
+    run.hp = 47;
+    run.gold = 186;
+    run.kills = 31;
+    run.turns = 74;
+    run.cardsPlayed = 238;
+    run.damageDealt = 842;
+    run.startedAt = Date.now() - 18 * 60000 - 24000;
+    const extra = ["twinComets", "firestormFan", "venomDart", "frostShard", "grandCombo",
+      "heartOfEmber", "patientFlame", "quickJab", "blizzardVeil", "aegisOfDawn",
+      "meteorLedger", "risingTempo", "dawnWard", "shatterIce"];
+    for (const id of extra) run.deck.push(makeCard(id));
+    run.deck[0].up = true;
+    run.deck[10].up = true;
+    run.relics.push("stormGlass", "echoBell", "venomCharm", "frostHeart", "prismGem", "phoenixFeather");
+    app.won = true;
+    app.screen = "end";
+    render();
+    return;
+  }
+  if (scene === "reward") {
+    run.floor = 6;
+    run.hp = 61;
+    run.gold = 229;
+    run.deck.push(makeCard("twinComets"), makeCard("venomDart"), makeCard("heavyBell"));
+    run.relics.push("echoBell");
+    app.reward = {
+      gold: 42,
+      cards: ["grandCombo", "blizzardVeil", "venomHeart"],
+      relic: "frostHeart",
+      potion: "venomFlask",
+    };
+    app.screen = "reward";
+    render();
+    return;
+  }
+  // combat (and boss): live mid-turn fight, everything on show.
+  const boss = scene === "boss";
+  run.floor = boss ? 15 : 8;
+  run.hp = boss ? 54 : 63;
+  run.gold = 248;
+  run.deck.push(makeCard("twinComets"), makeCard("firestormFan"), makeCard("venomDart"),
+    makeCard("frostShard"), makeCard("patientFlame"), makeCard("grandCombo"));
+  run.deck[0].up = true;
+  run.relics.push("stormGlass", "echoBell", "venomCharm", "frostHeart");
+  run.potions = ["fireFlask", "venomFlask", "frostFlask"];
+  app.combat = startCombat(run, boss ? "boss" : "battle");
+  const combat = app.combat;
+  if (!boss) {
+    combat.enemies = ["dawnSerpent", "prismOwl", "tideCrab"].map((id) => {
+      const e = spawnEnemy(run.rng, id, run.floor, 0);
+      advanceIntent(e);
+      return e;
+    });
+    combat.enemies[0].intent = { kind: "attack", dmg: 8 };
+    combat.enemies[1].intent = { kind: "attack", dmg: 4, hits: 3 };
+    combat.enemies[2].intent = { kind: "block", amount: 13 };
+    combat.enemies[0].poison = 6;
+    combat.enemies[0].burn = 3;
+    combat.enemies[1].frost = 3;
+    combat.enemies[1].vuln = 2;
+    combat.enemies[2].block = 9;
+    combat.enemies[0].hp = Math.round(combat.enemies[0].maxHp * 0.58);
+    combat.enemies[1].hp = Math.round(combat.enemies[1].maxHp * 0.76);
+    combat.enemies[2].hp = Math.round(combat.enemies[2].maxHp * 0.84);
+    combat.playerBlock = 11;
+    combat.str = 2;
+    combat.thorns = 3;
+    combat.turn = 4;
+    combat.cardsPlayedThisTurn = 3;
+    combat.hand = [
+      { uid: "s1", id: "grandCombo", up: false },
+      { uid: "s2", id: "blizzardVeil", up: false },
+      { uid: "s3", id: "patientFlame", up: true },
+      { uid: "s4", id: "venomDart", up: false },
+      { uid: "s5", id: "quickJab", up: false },
+    ];
+    combat.energy = 3;
+    combat.exhaustPile = run.deck.slice(0, 2);
+    combat.discardPile = run.deck.slice(2, 6);
+    combat.drawPile = run.deck.slice(6, 14);
+    combat.log = [
+      "Turn 4 - COMBO x3 and climbing!",
+      "Venom Dart: Dawn Serpent takes 6 Poison.",
+      "Frost Shard blunts the Prism Owl (Frost 3).",
+      "Echo Bell rings: draw 1.",
+    ];
+  } else {
+    combat.enemies[0].hp = 96;
+    combat.enemies[0].burn = 4;
+    combat.enemies[0].poison = 5;
+    combat.enemies[0].block = 12;
+    combat.enemies[0].intent = { kind: "charge" };
+    combat.playerBlock = 16;
+    combat.str = 3;
+    combat.regen = 2;
+    combat.turn = 7;
+    combat.cardsPlayedThisTurn = 2;
+    combat.hand = [
+      { uid: "b1", id: "meteorLedger", up: false },
+      { uid: "b2", id: "aegisOfDawn", up: false },
+      { uid: "b3", id: "grandCombo", up: false },
+      { uid: "b4", id: "deepBreath", up: false },
+      { uid: "b5", id: "lanternStrike", up: true },
+    ];
+    combat.energy = 3;
+    combat.discardPile = run.deck.slice(0, 6);
+    combat.drawPile = run.deck.slice(6, 14);
+    combat.log = [
+      "Turn 7 - the Sovereign is below half health!",
+      "It is CHARGING a devastating blow - block!",
+      "Poison and Burn tick every turn.",
+    ];
+  }
+  app.screen = "combat";
+  render();
+}
+
+function stageSceneLegacy(scene, seed) {
   beginRun("keeper", seed || "ember-dawn-4213");
   const run = app.run;
   if (scene === "map") {

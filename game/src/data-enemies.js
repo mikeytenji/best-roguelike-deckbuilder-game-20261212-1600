@@ -1,5 +1,5 @@
-// Emberlight Spire - storm-spirit bestiary.
-// Ten regular spirits, two elites and the final boss. Each enemy follows
+// Emberlight Spire v2 - storm-spirit bestiary.
+// Thirteen regular spirits, three elites and the final boss. Each enemy follows
 // an intent pattern: the intent shown above it is exactly what it will do
 // when you end your turn, so every turn is a planning puzzle.
 //
@@ -39,7 +39,21 @@ export const ENEMIES = {
     blurb: "She reads fortunes in ash and always collects.",
     pattern: [{ kind: "summon" }, { kind: "attack", dmg: 7 }, { kind: "debuff", weak: 2 }, { kind: "attack", dmg: 11 }] },
 
+  dawnSerpent: { name: "Dawn Serpent", hp: [30, 38], shape: "serpent", hue: "#65b81e", scale: 1.05,
+    blurb: "It coils around sunbeams and squeezes the light out of them.",
+    pattern: [{ kind: "attack", dmg: 8 }, { kind: "debuff", weak: 1 }, { kind: "attack", dmg: 5, hits: 2 }, { kind: "buff", str: 2 }] },
+  prismOwl: { name: "Prism Owl", hp: [28, 35], shape: "owl", hue: "#38b6e8", scale: 1.0,
+    blurb: "Its eyes split dawn into seven colors, none of them kind.",
+    pattern: [{ kind: "debuff", vuln: 1 }, { kind: "attack", dmg: 9 }, { kind: "block", amount: 10 }, { kind: "attack", dmg: 4, hits: 3 }] },
+  tideCrab: { name: "Tide Crab", hp: [40, 49], shape: "crab", hue: "#ff7a59", scale: 1.1,
+    blurb: "It pinches islands loose from the sky, one claw at a time.",
+    pattern: [{ kind: "block", amount: 13 }, { kind: "attack", dmg: 10 }, { kind: "attack", dmg: 6, hits: 2 }, { kind: "heal", amount: 7 }] },
+
   // ---- elites -------------------------------------------------------------
+  galeDragon: { name: "Gale Dragon", hp: [78, 88], shape: "dragon", hue: "#2ec4a6", scale: 1.4, elite: true,
+    blurb: "A winged river of wind that hoards other people's mornings.",
+    pattern: [{ kind: "attack", dmg: 11 }, { kind: "charge" }, { kind: "attack", dmg: 24 },
+      { kind: "debuff", frail: 2 }, { kind: "attack", dmg: 6, hits: 3 }] },
   tempestAbbot: { name: "Tempest Abbot", hp: [71, 80], shape: "abbot", hue: "#ffd166", scale: 1.35, elite: true,
     blurb: "He preaches the storm's gospel with a censer of lightning.",
     pattern: [{ kind: "buff", str: 3 }, { kind: "attack", dmg: 12 }, { kind: "attack", dmg: 5, hits: 3 },
@@ -117,15 +131,17 @@ export function rollEncounter(rng, floor, kind) {
   return squad;
 }
 
-export function spawnEnemy(rng, id, floor) {
+export function spawnEnemy(rng, id, floor, ascension) {
   const def = ENEMIES[id];
+  const asc = ascension || 0;
   const baseHp = rng.range(def.hp[0], def.hp[1]);
   const scaleRate = def.boss ? 0 : def.elite ? 0.015 : 0.03;
-  const scaled = Math.round(baseHp * (1 + Math.max(0, floor - 1) * scaleRate));
+  // Ascension really bites: +12% enemy HP per level, boss included.
+  const scaled = Math.round(baseHp * (1 + Math.max(0, floor - 1) * scaleRate) * (1 + asc * 0.12));
   return {
     uid: Math.random().toString(36).slice(2, 9),
     id, name: def.name, hp: scaled, maxHp: scaled, block: 0,
-    burn: 0, weak: 0, vuln: 0, str: 0,
+    burn: 0, poison: 0, frost: 0, weak: 0, vuln: 0, str: asc >= 2 ? 1 : 0,
     intentIndex: rng.range(0, def.pattern.length - 1),
     intent: null, enraged: false, flash: 0,
   };
