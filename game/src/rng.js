@@ -1,10 +1,9 @@
-// Emberlight Spire - seeded random number generation.
-// Every run is fully determined by its seed string, so a run can be
-// replayed exactly: same map, same shuffles, same rewards, same events.
+// Emberlight Spire - seeded random number generation. Every run is
+// fully determined by its seed string and can be replayed exactly:
+// same map, same shuffles, same rewards, same events.
 
 export function hashSeedString(text) {
-  let h1 = 0xdeadbeef;
-  let h2 = 0x41c6ce57;
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
   const s = String(text || "emberlight");
   for (let i = 0; i < s.length; i++) {
     const ch = s.charCodeAt(i);
@@ -17,10 +16,8 @@ export function hashSeedString(text) {
 }
 
 export function makeRng(seedText) {
-  let state = hashSeedString(seedText) % 4294967296;
-  if (state === 0) state = 0x9e3779b9;
-  const nextFloat = () => {
-    // mulberry32: small, fast, good enough for shuffles and map rolls.
+  let state = hashSeedString(seedText) % 4294967296 || 0x9e3779b9;
+  const nextFloat = () => { // mulberry32
     state = (state + 0x6d2b79f5) >>> 0;
     let t = state;
     t = Math.imul(t ^ (t >>> 15), t | 1);
@@ -29,30 +26,19 @@ export function makeRng(seedText) {
   };
   return {
     float: nextFloat,
-    range(min, max) {
-      return min + Math.floor(nextFloat() * (max - min + 1));
-    },
-    pick(list) {
-      return list[Math.floor(nextFloat() * list.length)];
-    },
-    chance(p) {
-      return nextFloat() < p;
-    },
+    range: (min, max) => min + Math.floor(nextFloat() * (max - min + 1)),
+    pick: (list) => list[Math.floor(nextFloat() * list.length)],
+    chance: (p) => nextFloat() < p,
     shuffle(list) {
       const a = list.slice();
       for (let i = a.length - 1; i > 0; i--) {
         const j = Math.floor(nextFloat() * (i + 1));
-        const tmp = a[i];
-        a[i] = a[j];
-        a[j] = tmp;
+        [a[i], a[j]] = [a[j], a[i]];
       }
       return a;
     },
-    weighted(entries) {
-      // entries: [[value, weight], ...]
-      let total = 0;
-      for (const e of entries) total += e[1];
-      let roll = nextFloat() * total;
+    weighted(entries) { // entries: [[value, weight], ...]
+      let roll = nextFloat() * entries.reduce((sum, e) => sum + e[1], 0);
       for (const e of entries) {
         roll -= e[1];
         if (roll <= 0) return e[0];
@@ -64,8 +50,6 @@ export function makeRng(seedText) {
 
 export function randomSeedText() {
   const words = ["ember", "lantern", "gale", "spire", "dusk", "cinder", "zephyr", "halo", "drift", "flare"];
-  const a = words[Math.floor(Math.random() * words.length)];
-  const b = words[Math.floor(Math.random() * words.length)];
-  const n = Math.floor(Math.random() * 9000 + 1000);
-  return a + "-" + b + "-" + n;
+  const pick = () => words[Math.floor(Math.random() * words.length)];
+  return pick() + "-" + pick() + "-" + Math.floor(Math.random() * 9000 + 1000);
 }

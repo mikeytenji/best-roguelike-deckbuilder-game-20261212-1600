@@ -1,76 +1,79 @@
-// Emberlight Spire v2 - storm-spirit bestiary.
-// Thirteen regular spirits, three elites and the final boss. Each enemy follows
-// an intent pattern: the intent shown above it is exactly what it will do
-// when you end your turn, so every turn is a planning puzzle.
+// Emberlight Spire v2 - storm-spirit bestiary: thirteen regular
+// spirits, three elites and the final boss. Each enemy follows an
+// intent pattern: the intent shown above it is exactly what it will
+// do when you end your turn, so every turn is a planning puzzle.
 //
-// Intent kinds: attack (dmg x hits), block, buff (strength), debuff
-// (weak / frail / vulnerable on the player), summon, steal (energy),
-// charge (a huge attack next turn), heal.
+// Rows are [id, name, hpLo, hpHi, shape, hue, scale, flag, blurb,
+// pattern]; flag is "elite", "boss" or null. Pattern codes: a5 attack
+// 5, a3x2 attack 3 twice, b8 block 8, s2 strength +2, w1/f2/v2 apply
+// Weak/Frail/Vulnerable, h8 heal 8, t1 steal 1 energy, u summon,
+// c charge a huge attack next turn.
 
-export const ENEMIES = {
-  gustImp: { name: "Gust Imp", hp: [20, 26], shape: "imp", hue: "#7fe7d2", scale: 0.85,
-    blurb: "A giggling knot of wind that steals hats and lantern oil.",
-    pattern: [{ kind: "attack", dmg: 5 }, { kind: "attack", dmg: 3, hits: 2 }, { kind: "debuff", weak: 1 }] },
-  sootMoth: { name: "Soot Moth", hp: [22, 29], shape: "moth", hue: "#c9a7eb", scale: 0.9,
-    blurb: "Its wings shed ash that dims every flame it touches.",
-    pattern: [{ kind: "attack", dmg: 6 }, { kind: "block", amount: 8 }, { kind: "attack", dmg: 4, hits: 2 }] },
-  cinderHound: { name: "Cinder Hound", hp: [27, 34], shape: "hound", hue: "#ff9e57", scale: 1.0,
-    blurb: "It hunts by the smell of warm light.",
-    pattern: [{ kind: "attack", dmg: 7 }, { kind: "buff", str: 2 }, { kind: "attack", dmg: 9 }] },
-  rainWraith: { name: "Rain Wraith", hp: [26, 32], shape: "wraith", hue: "#6fb7ff", scale: 1.0,
-    blurb: "A drowned bell-ringer who still tolls for ships that never came.",
-    pattern: [{ kind: "debuff", frail: 2 }, { kind: "attack", dmg: 8 }, { kind: "attack", dmg: 5, hits: 2 }] },
-  bellGolem: { name: "Bell Golem", hp: [39, 48], shape: "golem", hue: "#ffd166", scale: 1.15,
-    blurb: "Cast from a fallen tower bell. Every step is a toll.",
-    pattern: [{ kind: "block", amount: 12 }, { kind: "attack", dmg: 11 }, { kind: "charge" }, { kind: "attack", dmg: 18 }] },
-  staticJelly: { name: "Static Jelly", hp: [24, 31], shape: "jelly", hue: "#f6e27a", scale: 0.95,
-    blurb: "It drinks lightning and giggles in sparks.",
-    pattern: [{ kind: "steal", energy: 1 }, { kind: "attack", dmg: 6 }, { kind: "attack", dmg: 2, hits: 3 }] },
-  thornSeraph: { name: "Thorn Seraph", hp: [32, 39], shape: "seraph", hue: "#9be15d", scale: 1.05,
-    blurb: "A garden spirit grown wild in the storm, all wing and briar.",
-    pattern: [{ kind: "attack", dmg: 6 }, { kind: "heal", amount: 8 }, { kind: "attack", dmg: 5, hits: 2 }, { kind: "buff", str: 2 }] },
-  voidLantern: { name: "Void Lantern", hp: [29, 36], shape: "voidlamp", hue: "#b388ff", scale: 1.0,
-    blurb: "A lantern that burns darkness instead of oil.",
-    pattern: [{ kind: "debuff", vuln: 2 }, { kind: "attack", dmg: 10 }, { kind: "block", amount: 10 }, { kind: "attack", dmg: 6, hits: 2 }] },
-  hailKnight: { name: "Hail Knight", hp: [37, 46], shape: "knight", hue: "#aee2ff", scale: 1.1,
-    blurb: "Armor of packed hail, honor of a winter that never ended.",
-    pattern: [{ kind: "attack", dmg: 8 }, { kind: "block", amount: 14 }, { kind: "attack", dmg: 6, hits: 2 }] },
-  emberWitch: { name: "Ember Witch", hp: [31, 37], shape: "witch", hue: "#ff7a59", scale: 1.0,
-    blurb: "She reads fortunes in ash and always collects.",
-    pattern: [{ kind: "summon" }, { kind: "attack", dmg: 7 }, { kind: "debuff", weak: 2 }, { kind: "attack", dmg: 11 }] },
+const ENEMY_ROWS = [
+  ["gustImp", "Gust Imp", 20, 26, "imp", "#7fe7d2", 0.85, null,
+    "A giggling knot of wind that steals hats and lantern oil.", ["a5", "a3x2", "w1"]],
+  ["sootMoth", "Soot Moth", 22, 29, "moth", "#c9a7eb", 0.9, null,
+    "Its wings shed ash that dims every flame it touches.", ["a6", "b8", "a4x2"]],
+  ["cinderHound", "Cinder Hound", 27, 34, "hound", "#ff9e57", 1, null,
+    "It hunts by the smell of warm light.", ["a7", "s2", "a9"]],
+  ["rainWraith", "Rain Wraith", 26, 32, "wraith", "#6fb7ff", 1, null,
+    "A drowned bell-ringer who still tolls for ships that never came.", ["f2", "a8", "a5x2"]],
+  ["bellGolem", "Bell Golem", 39, 48, "golem", "#ffd166", 1.15, null,
+    "Cast from a fallen tower bell. Every step is a toll.", ["b12", "a11", "c", "a18"]],
+  ["staticJelly", "Static Jelly", 24, 31, "jelly", "#f6e27a", 0.95, null,
+    "It drinks lightning and giggles in sparks.", ["t1", "a6", "a2x3"]],
+  ["thornSeraph", "Thorn Seraph", 32, 39, "seraph", "#9be15d", 1.05, null,
+    "A garden spirit grown wild in the storm, all wing and briar.", ["a6", "h8", "a5x2", "s2"]],
+  ["voidLantern", "Void Lantern", 29, 36, "voidlamp", "#b388ff", 1, null,
+    "A lantern that burns darkness instead of oil.", ["v2", "a10", "b10", "a6x2"]],
+  ["hailKnight", "Hail Knight", 37, 46, "knight", "#aee2ff", 1.1, null,
+    "Armor of packed hail, honor of a winter that never ended.", ["a8", "b14", "a6x2"]],
+  ["emberWitch", "Ember Witch", 31, 37, "witch", "#ff7a59", 1, null,
+    "She reads fortunes in ash and always collects.", ["u", "a7", "w2", "a11"]],
+  ["dawnSerpent", "Dawn Serpent", 30, 38, "serpent", "#65b81e", 1.05, null,
+    "It coils around sunbeams and squeezes the light out of them.", ["a8", "w1", "a5x2", "s2"]],
+  ["prismOwl", "Prism Owl", 28, 35, "owl", "#38b6e8", 1, null,
+    "Its eyes split dawn into seven colors, none of them kind.", ["v1", "a9", "b10", "a4x3"]],
+  ["tideCrab", "Tide Crab", 40, 49, "crab", "#ff7a59", 1.1, null,
+    "It pinches islands loose from the sky, one claw at a time.", ["b13", "a10", "a6x2", "h7"]],
+  ["galeDragon", "Gale Dragon", 78, 88, "dragon", "#2ec4a6", 1.4, "elite",
+    "A winged river of wind that hoards other people's mornings.",
+    ["a11", "c", "a24", "f2", "a6x3"]],
+  ["tempestAbbot", "Tempest Abbot", 71, 80, "abbot", "#ffd166", 1.35, "elite",
+    "He preaches the storm's gospel with a censer of lightning.",
+    ["s3", "a12", "a5x3", "b18", "a16"]],
+  ["mirrorMarauder", "Mirror Marauder", 65, 73, "marauder", "#e0e7ff", 1.3, "elite",
+    "A sky-pirate whose mirror shield throws your own light back.",
+    ["b16", "a10", "t1", "a6x2", "c", "a22"]],
+  ["stormSovereign", "THE STORM SOVEREIGN", 150, 150, "sovereign", "#ff5d8f", 1.65, "boss",
+    "The crown of the storm. Snuff it out and dawn returns to the islands.",
+    ["a13", "u", "v2", "a6x3", "b24", "c", "a30", "s3"]],
+];
 
-  dawnSerpent: { name: "Dawn Serpent", hp: [30, 38], shape: "serpent", hue: "#65b81e", scale: 1.05,
-    blurb: "It coils around sunbeams and squeezes the light out of them.",
-    pattern: [{ kind: "attack", dmg: 8 }, { kind: "debuff", weak: 1 }, { kind: "attack", dmg: 5, hits: 2 }, { kind: "buff", str: 2 }] },
-  prismOwl: { name: "Prism Owl", hp: [28, 35], shape: "owl", hue: "#38b6e8", scale: 1.0,
-    blurb: "Its eyes split dawn into seven colors, none of them kind.",
-    pattern: [{ kind: "debuff", vuln: 1 }, { kind: "attack", dmg: 9 }, { kind: "block", amount: 10 }, { kind: "attack", dmg: 4, hits: 3 }] },
-  tideCrab: { name: "Tide Crab", hp: [40, 49], shape: "crab", hue: "#ff7a59", scale: 1.1,
-    blurb: "It pinches islands loose from the sky, one claw at a time.",
-    pattern: [{ kind: "block", amount: 13 }, { kind: "attack", dmg: 10 }, { kind: "attack", dmg: 6, hits: 2 }, { kind: "heal", amount: 7 }] },
+function intentOf(code) {
+  const n = Number(code.slice(1).split("x")[0]);
+  switch (code[0]) {
+    case "a": {
+      const hits = Number(code.split("x")[1] || 1);
+      return hits > 1 ? { kind: "attack", dmg: n, hits } : { kind: "attack", dmg: n };
+    }
+    case "b": return { kind: "block", amount: n };
+    case "s": return { kind: "buff", str: n };
+    case "w": return { kind: "debuff", weak: n };
+    case "f": return { kind: "debuff", frail: n };
+    case "v": return { kind: "debuff", vuln: n };
+    case "h": return { kind: "heal", amount: n };
+    case "t": return { kind: "steal", energy: n };
+    case "u": return { kind: "summon" };
+    default: return { kind: "charge" };
+  }
+}
 
-  // ---- elites -------------------------------------------------------------
-  galeDragon: { name: "Gale Dragon", hp: [78, 88], shape: "dragon", hue: "#2ec4a6", scale: 1.4, elite: true,
-    blurb: "A winged river of wind that hoards other people's mornings.",
-    pattern: [{ kind: "attack", dmg: 11 }, { kind: "charge" }, { kind: "attack", dmg: 24 },
-      { kind: "debuff", frail: 2 }, { kind: "attack", dmg: 6, hits: 3 }] },
-  tempestAbbot: { name: "Tempest Abbot", hp: [71, 80], shape: "abbot", hue: "#ffd166", scale: 1.35, elite: true,
-    blurb: "He preaches the storm's gospel with a censer of lightning.",
-    pattern: [{ kind: "buff", str: 3 }, { kind: "attack", dmg: 12 }, { kind: "attack", dmg: 5, hits: 3 },
-      { kind: "block", amount: 18 }, { kind: "attack", dmg: 16 }] },
-  mirrorMarauder: { name: "Mirror Marauder", hp: [65, 73], shape: "marauder", hue: "#e0e7ff", scale: 1.3, elite: true,
-    blurb: "A sky-pirate whose mirror shield throws your own light back.",
-    pattern: [{ kind: "block", amount: 16 }, { kind: "attack", dmg: 10 }, { kind: "steal", energy: 1 },
-      { kind: "attack", dmg: 6, hits: 2 }, { kind: "charge" }, { kind: "attack", dmg: 22 }] },
-
-  // ---- the boss at the top of the spire -----------------------------------
-  stormSovereign: { name: "THE STORM SOVEREIGN", hp: [150, 150], shape: "sovereign", hue: "#ff5d8f", scale: 1.65, boss: true,
-    blurb: "The crown of the storm. Snuff it out and dawn returns to the islands.",
-    pattern: [{ kind: "attack", dmg: 13 }, { kind: "summon" }, { kind: "debuff", vuln: 2 },
-      { kind: "attack", dmg: 6, hits: 3 }, { kind: "block", amount: 24 }, { kind: "charge" },
-      { kind: "attack", dmg: 30 }, { kind: "buff", str: 3 }] },
-};
-
+export const ENEMIES = {};
+for (const [id, name, lo, hi, shape, hue, scale, flag, blurb, pattern] of ENEMY_ROWS) {
+  ENEMIES[id] = { name, hp: [lo, hi], shape, hue, scale, blurb, pattern: pattern.map(intentOf) };
+  if (flag) ENEMIES[id][flag] = true;
+}
 export const REGULAR_ENEMIES = Object.keys(ENEMIES).filter((id) => !ENEMIES[id].elite && !ENEMIES[id].boss);
 export const ELITE_ENEMIES = Object.keys(ENEMIES).filter((id) => ENEMIES[id].elite);
 
@@ -80,16 +83,12 @@ export function intentLabel(intent, enemy) {
   switch (intent.kind) {
     case "attack": {
       const per = intent.dmg + str;
-      return intent.hits && intent.hits > 1
-        ? "INTENT: ATTACK " + per + " x" + intent.hits
-        : "INTENT: ATTACK " + per;
+      return "INTENT: ATTACK " + per + (intent.hits > 1 ? " x" + intent.hits : "");
     }
     case "block": return "INTENT: BLOCK +" + intent.amount;
     case "buff": return "INTENT: STRENGTH +" + intent.str;
     case "debuff":
-      if (intent.weak) return "INTENT: WEAKEN YOU";
-      if (intent.frail) return "INTENT: FRAIL YOU";
-      return "INTENT: VULNERABLE YOU";
+      return "INTENT: " + (intent.weak ? "WEAKEN YOU" : intent.frail ? "FRAIL YOU" : "VULNERABLE YOU");
     case "summon": return "INTENT: SUMMON";
     case "steal": return "INTENT: STEAL ENERGY";
     case "charge": return "INTENT: CHARGING...";
@@ -98,46 +97,27 @@ export function intentLabel(intent, enemy) {
   }
 }
 
-export function intentIcon(intent) {
-  if (!intent) return "?";
-  switch (intent.kind) {
-    case "attack": return "SWORD";
-    case "block": return "SHIELD";
-    case "buff": return "UP";
-    case "debuff": return "HEX";
-    case "summon": return "CALL";
-    case "steal": return "DRAIN";
-    case "charge": return "CHARGE";
-    case "heal": return "MEND";
-    default: return "?";
-  }
-}
+const INTENT_ICONS = { attack: "SWORD", block: "SHIELD", buff: "UP", debuff: "HEX",
+  summon: "CALL", steal: "DRAIN", charge: "CHARGE", heal: "MEND" };
+export const intentIcon = (intent) => (intent && INTENT_ICONS[intent.kind]) || "?";
 
-// Pick the encounter for a room. Later floors are tougher and more crowded.
+// Pick the encounter for a room; later floors are tougher and more crowded.
 export function rollEncounter(rng, floor, kind) {
   if (kind === "boss") return ["stormSovereign"];
   if (kind === "elite") return [rng.pick(ELITE_ENEMIES)];
   const count = floor < 2 ? rng.weighted([[1, 55], [2, 45]])
-    : floor < 6 ? rng.weighted([[2, 65], [3, 35]])
-    : rng.weighted([[2, 40], [3, 60]]);
-  const squad = [];
-  for (let i = 0; i < count; i++) {
-    // Early floors meet the gentler spirits; the whole bestiary opens up later.
-    const pool = floor < 3
-      ? ["gustImp", "sootMoth", "cinderHound", "staticJelly"]
-      : REGULAR_ENEMIES;
-    squad.push(rng.pick(pool));
-  }
-  return squad;
+    : floor < 6 ? rng.weighted([[2, 65], [3, 35]]) : rng.weighted([[2, 40], [3, 60]]);
+  // Early floors meet the gentler spirits; the whole bestiary opens up later.
+  const pool = floor < 3 ? ["gustImp", "sootMoth", "cinderHound", "staticJelly"] : REGULAR_ENEMIES;
+  return Array.from({ length: count }, () => rng.pick(pool));
 }
 
 export function spawnEnemy(rng, id, floor, ascension) {
-  const def = ENEMIES[id];
-  const asc = ascension || 0;
-  const baseHp = rng.range(def.hp[0], def.hp[1]);
+  const def = ENEMIES[id], asc = ascension || 0;
   const scaleRate = def.boss ? 0 : def.elite ? 0.015 : 0.03;
   // Ascension really bites: +12% enemy HP per level, boss included.
-  const scaled = Math.round(baseHp * (1 + Math.max(0, floor - 1) * scaleRate) * (1 + asc * 0.12));
+  const scaled = Math.round(rng.range(def.hp[0], def.hp[1]) *
+    (1 + Math.max(0, floor - 1) * scaleRate) * (1 + asc * 0.12));
   return {
     uid: Math.random().toString(36).slice(2, 9),
     id, name: def.name, hp: scaled, maxHp: scaled, block: 0,
@@ -151,7 +131,7 @@ export function advanceIntent(enemy) {
   const def = ENEMIES[enemy.id];
   enemy.intent = def.pattern[enemy.intentIndex % def.pattern.length];
   enemy.intentIndex += 1;
-  // The Sovereign enrages below half health: its pattern speeds up.
+  // The Sovereign enrages below half health.
   if (def.boss && !enemy.enraged && enemy.hp <= enemy.maxHp / 2) {
     enemy.enraged = true;
     enemy.str += 3;

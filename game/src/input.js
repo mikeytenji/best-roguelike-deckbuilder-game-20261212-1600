@@ -1,8 +1,7 @@
 // Emberlight Spire - keyboard controls.
-// Mouse: click a card, then click its target (or drag a card onto an
-// enemy). Keyboard: 1-9 select/play hand cards, Enter or Space ends
-// the turn, M shows the map, D shows the deck, Esc closes overlays
-// and cancels targeting, R starts a new run on the end screen.
+// Mouse: click a card, then click its target (or drag onto an enemy).
+// Keyboard: 1-9 play hand cards, Enter/Space ends the turn, M map,
+// D deck, Esc closes overlays and cancels targeting, R new run.
 
 export function bindKeyboard(handler) {
   window.addEventListener("keydown", (event) => {

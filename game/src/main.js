@@ -1,17 +1,14 @@
 // Emberlight Spire v2 - game controller (DAWN edition).
-// Wires the title poster, map, combat, reward, shop, rest, event,
-// treasure and victory screens together; resolves card plays and
-// enemy turns with floating damage numbers, particles, shakes and
-// synthesized sound. Ascension difficulty is chosen on the title.
-//
-// A ?scene=title|combat|map|victory&seed=... URL opens a staged moment
-// of a real run (used for the entry screenshots); normal play needs
-// no parameters at all.
+// Wires title poster, map, combat, reward, shop, rest, event, treasure
+// and victory screens; resolves card plays and enemy turns with floating
+// damage numbers, particles, shakes and synthesized sound. Ascension is
+// chosen on the title. A ?scene=title|combat|map|victory&seed=... URL
+// opens a staged moment of a real run (entry screenshots); normal play
+// needs no parameters.
 
-import { CARDS, CLASSES, makeCard } from "./data-cards.js";
-import { RELICS, POTIONS } from "./data-relics.js";
+import { CARDS, makeCard } from "./data-cards.js";
 import { newRun, enterNode, battleRewards, shopStock, rollEvent, applyEventChoice,
-  gainRelic, rollRelic, gainPotion, runScore, runGrade, formatRunTime, hasRelic } from "./state.js";
+  gainRelic, rollRelic, gainPotion, runScore, runGrade, formatRunTime } from "./state.js";
 import { startCombat, playCard, usePotion, endPlayerTurn, livingEnemies } from "./combat.js";
 import { spawnEnemy, advanceIntent } from "./data-enemies.js";
 import { titleHtml, mapHtml, combatHtml, rewardHtml, shopHtml, restHtml,
@@ -21,27 +18,14 @@ import { sfx, startMusic, stopMusic, setMuted, isMuted } from "./audio.js";
 import { randomSeedText } from "./rng.js";
 
 const stage = document.getElementById("stage");
-
 const app = {
-  screen: "title",
-  selectedClass: "keeper",
-  ascension: 0,
-  seedText: randomSeedText(),
-  run: null,
-  combat: null,
-  selectedIndex: null,
-  reward: null,
-  shop: null,
-  event: null,
-  treasure: null,
-  overlay: null, // {title, action, filter}
-  toast: null,
-  toastTimer: null,
+  screen: "title", selectedClass: "keeper", ascension: 0, seedText: randomSeedText(),
+  run: null, combat: null, selectedIndex: null, reward: null, shop: null,
+  event: null, treasure: null, overlay: null, toast: null, toastTimer: null,
 };
 
 function fitStage() {
-  const scale = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
-  stage.style.transform = "scale(" + scale + ")";
+  stage.style.transform = "scale(" + Math.min(window.innerWidth / 1280, window.innerHeight / 720) + ")";
 }
 window.addEventListener("resize", fitStage);
 fitStage();
@@ -66,39 +50,34 @@ function render() {
     const score = runScore(app.run, app.won);
     html = endHtml(app.run, app.won, score, formatRunTime(app.run), runGrade(app.run, app.won, score));
   }
-  if (app.overlay && app.run) {
-    html += deckOverlayHtml(app.run, app.overlay.title, app.overlay.action, app.overlay.filter);
-  }
+  if (app.overlay && app.run) html += deckOverlayHtml(app.run, app.overlay.title, app.overlay.action, app.overlay.filter);
   if (app.toast) html += '<div class="toast">' + esc(app.toast) + "</div>";
   stage.innerHTML = html;
 }
 
-// ---------- floating numbers, particles, shakes ----------
-function fighterCenter(uid) {
-  const el = document.getElementById(uid === "player" ? "fighter-player" : "fighter-" + uid);
-  if (!el) return { x: 640, y: 300 };
-  const stageRect = stage.getBoundingClientRect();
-  const rect = el.getBoundingClientRect();
-  const scale = stageRect.width / 1280;
-  return {
-    x: (rect.left + rect.width / 2 - stageRect.left) / scale,
-    y: (rect.top + rect.height / 3 - stageRect.top) / scale,
-  };
+// Floating numbers, particles, shakes.
+function fighterEl(uid) {
+  return document.getElementById(uid === "player" ? "fighter-player" : "fighter-" + uid);
 }
-
+function fighterCenter(uid) {
+  const el = fighterEl(uid);
+  if (!el) return { x: 640, y: 300 };
+  const stageRect = stage.getBoundingClientRect(), rect = el.getBoundingClientRect();
+  const scale = stageRect.width / 1280;
+  return { x: (rect.left + rect.width / 2 - stageRect.left) / scale,
+    y: (rect.top + rect.height / 3 - stageRect.top) / scale };
+}
 function floater(uid, text, color, size) {
-  const pos = fighterCenter(uid);
-  const el = document.createElement("div");
+  const pos = fighterCenter(uid), el = document.createElement("div");
   el.className = "floater";
   el.textContent = text;
-  el.style.left = (pos.x + (Math.random() * 50 - 25)) + "px";
+  el.style.left = (pos.x + Math.random() * 50 - 25) + "px";
   el.style.top = pos.y + "px";
   el.style.color = color;
   if (size) el.style.fontSize = size + "px";
   stage.appendChild(el);
   setTimeout(() => el.remove(), 1100);
 }
-
 function burst(uid, color, count) {
   const pos = fighterCenter(uid);
   for (let i = 0; i < (count || 12); i++) {
@@ -113,15 +92,13 @@ function burst(uid, color, count) {
     setTimeout(() => el.remove(), 850);
   }
 }
-
 function shake() {
   stage.classList.remove("shake");
   void stage.offsetWidth;
   stage.classList.add("shake");
 }
-
 function flashFighter(uid) {
-  const el = document.getElementById(uid === "player" ? "fighter-player" : "fighter-" + uid);
+  const el = fighterEl(uid);
   if (!el) return;
   el.classList.add("hit-flash");
   setTimeout(() => el.classList.remove("hit-flash"), 260);
@@ -139,52 +116,35 @@ function playEvents(events) {
         burst(ev.uid, "#ffb347", ev.amount >= 14 ? 18 : 10);
         if (ev.amount >= 14) { sfx.heavyHit(); shake(); } else sfx.hit();
       } else if (ev.type === "enemyBurn") {
-        floater(ev.uid, "BURN -" + ev.amount, "#ff7a59", 30);
-        burst(ev.uid, "#ff7a59", 10);
-        sfx.burn();
+        floater(ev.uid, "BURN -" + ev.amount, "#ff7a59", 30); burst(ev.uid, "#ff7a59", 10); sfx.burn();
       } else if (ev.type === "enemyDie") {
-        burst(ev.uid, "#ffe9a8", 26);
-        floater(ev.uid, "SNUFFED!", "#ffe9a8", 34);
-        sfx.enemyDie();
+        burst(ev.uid, "#ffe9a8", 26); floater(ev.uid, "SNUFFED!", "#ffe9a8", 34); sfx.enemyDie();
       } else if (ev.type === "playerHit") {
         flashFighter("player");
         floater("player", ev.amount > 0 ? "-" + ev.amount : "BLOCKED", ev.amount > 0 ? "#ff8fa3" : "#aee2ff", 40);
         if (ev.amount > 0) { sfx.hurt(); shake(); } else sfx.block();
       } else if (ev.type === "playerBlock") {
-        floater("player", ev.note || ("BLOCK +" + ev.amount), "#aee2ff", 30);
-        sfx.block();
+        floater("player", ev.note || ("BLOCK +" + ev.amount), "#aee2ff", 30); sfx.block();
       } else if (ev.type === "playerHeal") {
-        floater("player", "+" + ev.amount + " HP", "#7fe7d2", 32);
-        sfx.heal();
+        floater("player", "+" + ev.amount + " HP", "#7fe7d2", 32); sfx.heal();
       } else if (ev.type === "gold") {
-        floater("player", "+" + ev.amount + " GOLD", "#ffe08a", 30);
-        sfx.gold();
-      } else if (ev.type === "enemyBlock") {
-        floater(ev.uid, "BLOCK +" + ev.amount, "#aee2ff", 28);
-      } else if (ev.type === "enemyBuff") {
-        floater(ev.uid, "STR UP!", "#ff8fa3", 30);
-      } else if (ev.type === "enemyHeal") {
-        floater(ev.uid, "+" + ev.amount + " HP", "#7fe7d2", 30);
-      } else if (ev.type === "playerDebuff") {
-        floater("player", "HEXED!", "#c9a7eb", 32);
-      } else if (ev.type === "summon") {
-        floater(ev.uid, "SUMMONED!", "#c9a7eb", 30);
-        burst(ev.uid, "#c9a7eb", 16);
-      } else if (ev.type === "charge") {
-        floater(ev.uid, "CHARGING!", "#ff5d8f", 36);
-      } else if (ev.type === "steal") {
-        floater("player", "ENERGY DRAINED", "#f6e27a", 28);
-      } else if (ev.type === "revive") {
-        floater("player", "PHOENIX RISES!", "#ffb347", 42);
-        burst("player", "#ffb347", 30);
-        sfx.power();
+        floater("player", "+" + ev.amount + " GOLD", "#ffe08a", 30); sfx.gold();
+      } else if (ev.type === "enemyBlock") floater(ev.uid, "BLOCK +" + ev.amount, "#aee2ff", 28);
+      else if (ev.type === "enemyBuff") floater(ev.uid, "STR UP!", "#ff8fa3", 30);
+      else if (ev.type === "enemyHeal") floater(ev.uid, "+" + ev.amount + " HP", "#7fe7d2", 30);
+      else if (ev.type === "playerDebuff") floater("player", "HEXED!", "#c9a7eb", 32);
+      else if (ev.type === "summon") { floater(ev.uid, "SUMMONED!", "#c9a7eb", 30); burst(ev.uid, "#c9a7eb", 16); }
+      else if (ev.type === "charge") floater(ev.uid, "CHARGING!", "#ff5d8f", 36);
+      else if (ev.type === "steal") floater("player", "ENERGY DRAINED", "#f6e27a", 28);
+      else if (ev.type === "revive") {
+        floater("player", "PHOENIX RISES!", "#ffb347", 42); burst("player", "#ffb347", 30); sfx.power();
       }
     }, at);
   }
   return delay;
 }
 
-// ---------- run flow ----------
+// Run flow.
 function beginRun(classId, seedText, ascension) {
   app.run = newRun(classId, seedText, ascension === undefined ? app.ascension : ascension);
   app.combat = null;
@@ -195,10 +155,8 @@ function beginRun(classId, seedText, ascension) {
   render();
   toast("Floor 1: pick an orange room. The Storm Sovereign waits on floor 15.");
 }
-
 function enterRoom(nodeId) {
-  const run = app.run;
-  const node = enterNode(run, nodeId);
+  const run = app.run, node = enterNode(run, nodeId);
   sfx.click();
   if (node.type === "battle" || node.type === "elite" || node.type === "boss") {
     app.combat = startCombat(run, node.type);
@@ -207,20 +165,11 @@ function enterRoom(nodeId) {
     render();
     if (node.type === "boss") toast("THE STORM SOVEREIGN - snuff it out and dawn returns!");
     else if (node.type === "elite") toast("ELITE! Win for a relic.");
-  } else if (node.type === "rest") {
-    app.screen = "rest";
-    render();
-  } else if (node.type === "shop") {
-    app.shop = shopStock(run);
-    app.screen = "shop";
-    render();
-  } else if (node.type === "event") {
-    app.event = rollEvent(run);
-    app.screen = "event";
-    render();
-  } else if (node.type === "treasure") {
-    const relic = rollRelic(run);
-    const gold = run.rng.range(35, 60);
+  } else if (node.type === "rest") { app.screen = "rest"; render(); }
+  else if (node.type === "shop") { app.shop = shopStock(run); app.screen = "shop"; render(); }
+  else if (node.type === "event") { app.event = rollEvent(run); app.screen = "event"; render(); }
+  else if (node.type === "treasure") {
+    const relic = rollRelic(run), gold = run.rng.range(35, 60);
     run.gold += gold;
     if (relic) gainRelic(run, relic);
     app.treasure = { relic, gold };
@@ -229,23 +178,13 @@ function enterRoom(nodeId) {
     render();
   }
 }
-
 function afterCombat() {
-  const run = app.run;
-  const combat = app.combat;
-  if (!combat.won) {
-    app.won = false;
+  const run = app.run, combat = app.combat;
+  if (!combat.won || combat.kind === "boss") {
+    app.won = combat.won && combat.kind === "boss";
     app.screen = "end";
     stopMusic();
-    sfx.defeat();
-    render();
-    return;
-  }
-  if (combat.kind === "boss") {
-    app.won = true;
-    app.screen = "end";
-    stopMusic();
-    sfx.victory();
+    if (app.won) sfx.victory(); else sfx.defeat();
     render();
     return;
   }
@@ -257,10 +196,8 @@ function afterCombat() {
   sfx.victory();
   render();
 }
-
 function tryPlayCard(index, targetUid) {
-  const combat = app.combat;
-  const card = combat.hand[index];
+  const combat = app.combat, card = combat.hand[index];
   if (!card) return;
   const def = CARDS[card.id];
   if (def.cost > combat.energy) {
@@ -281,40 +218,32 @@ function tryPlayCard(index, targetUid) {
   playEvents(result.events);
   if (combat.over) setTimeout(afterCombat, 950);
 }
-
 function doEndTurn() {
   const combat = app.combat;
   if (!combat || combat.busy || combat.over) return;
   combat.busy = true;
   app.selectedIndex = null;
   render();
-  const events = endPlayerTurn(app.run, combat);
-  const wait = playEvents(events);
+  const wait = playEvents(endPlayerTurn(app.run, combat));
   setTimeout(() => {
     combat.busy = false;
     if (combat.over) afterCombat();
-    else {
-      sfx.turnStart();
-      render();
-    }
+    else { sfx.turnStart(); render(); }
   }, Math.max(650, wait + 350));
 }
 
-// ---------- actions ----------
+// Click actions, keyed by data-action in the rendered HTML.
 const actions = {
   "pick-class": (el) => { app.selectedClass = el.dataset.class; sfx.click(); render(); },
   "pick-asc": (el) => { app.ascension = Number(el.dataset.asc); sfx.click(); render(); },
   "start-run": () => {
     const input = document.getElementById("seed-input");
-    const seed = input && input.value.trim() ? input.value.trim() : randomSeedText();
-    app.seedText = seed;
-    beginRun(app.selectedClass, seed);
+    app.seedText = input && input.value.trim() ? input.value.trim() : randomSeedText();
+    beginRun(app.selectedClass, app.seedText);
   },
   "enter-node": (el) => enterRoom(Number(el.dataset.node)),
   "hand-card": (el) => tryPlayCard(Number(el.dataset.index), null),
-  "target-enemy": (el) => {
-    if (app.selectedIndex !== null) tryPlayCard(app.selectedIndex, el.dataset.uid);
-  },
+  "target-enemy": (el) => { if (app.selectedIndex !== null) tryPlayCard(app.selectedIndex, el.dataset.uid); },
   "end-turn": () => doEndTurn(),
   "potion": (el) => {
     if (app.screen !== "combat" || !app.combat || app.combat.busy) {
@@ -380,8 +309,7 @@ const actions = {
     render();
   },
   "rest-heal": () => {
-    const heal = Math.round(app.run.maxHp * 0.3);
-    const healed = Math.min(app.run.maxHp - app.run.hp, heal);
+    const healed = Math.min(app.run.maxHp - app.run.hp, Math.round(app.run.maxHp * 0.3));
     app.run.hp += healed;
     app.screen = "map";
     sfx.heal();
@@ -402,16 +330,12 @@ const actions = {
     render();
   },
   "event-choice": (el) => {
-    const choice = app.event.choices[Number(el.dataset.index)];
-    const outcome = applyEventChoice(app.run, choice);
+    const outcome = applyEventChoice(app.run, app.event.choices[Number(el.dataset.index)]);
     app.screen = "map";
     toast(outcome);
     render();
   },
-  "view-deck": () => {
-    app.overlay = { title: "YOUR DECK", action: "close-overlay", filter: null };
-    render();
-  },
+  "view-deck": () => { app.overlay = { title: "YOUR DECK", action: "close-overlay", filter: null }; render(); },
   "close-overlay": () => { app.overlay = null; render(); },
   "toggle-mute": () => {
     setMuted(!isMuted());
@@ -419,21 +343,14 @@ const actions = {
     toast(isMuted() ? "Sound off." : "Sound on.");
     render();
   },
-  "new-run": () => {
-    app.seedText = randomSeedText();
-    app.screen = "title";
-    app.run = null;
-    render();
-  },
+  "new-run": () => { app.seedText = randomSeedText(); app.screen = "title"; app.run = null; render(); },
   "replay-seed": () => beginRun(app.run.classId, app.run.seed, app.run.ascension),
 };
 
 stage.addEventListener("pointerdown", () => startMusic(), { once: true });
 stage.addEventListener("click", (event) => {
   const el = event.target.closest("[data-action]");
-  if (!el) return;
-  const fn = actions[el.dataset.action];
-  if (fn) fn(el, event);
+  if (el && actions[el.dataset.action]) actions[el.dataset.action](el, event);
 });
 
 // Drag a hand card onto an enemy as an alternative to click-click.
@@ -456,10 +373,7 @@ stage.addEventListener("pointerup", (event) => {
 stage.addEventListener("pointermove", (event) => {
   const el = event.target.closest("[data-tip]");
   let tip = document.getElementById("game-tooltip");
-  if (!el) {
-    if (tip) tip.remove();
-    return;
-  }
+  if (!el) { if (tip) tip.remove(); return; }
   if (!tip) {
     tip = document.createElement("div");
     tip.id = "game-tooltip";
@@ -467,8 +381,7 @@ stage.addEventListener("pointermove", (event) => {
     stage.appendChild(tip);
   }
   tip.textContent = el.dataset.tip;
-  const stageRect = stage.getBoundingClientRect();
-  const scale = stageRect.width / 1280;
+  const stageRect = stage.getBoundingClientRect(), scale = stageRect.width / 1280;
   tip.style.left = Math.min(970, (event.clientX - stageRect.left) / scale + 16) + "px";
   tip.style.top = Math.min(640, (event.clientY - stageRect.top) / scale + 16) + "px";
 });
@@ -493,9 +406,9 @@ bindKeyboard((cmd) => {
   } else if (cmd.type === "restart" && app.screen === "end") actions["new-run"]();
 });
 
-// ---------- staged scenes for screenshots (real run state) ----------
-// title = the poster, combat = dense mid-turn fight, map = clean lane
-// map mid-run, victory = end screen with score and grade.
+// Staged scenes for screenshots, built from real run state: title is the
+// poster, combat a dense mid-turn fight, map a clean lane map mid-run,
+// victory the end screen with score and grade.
 function stageScene(scene, seed) {
   const seedText = seed || "ember-dawn-4213";
   if (scene === "title" || scene === "cover") {
@@ -538,10 +451,9 @@ function stageScene(scene, seed) {
     run.cardsPlayed = 238;
     run.damageDealt = 842;
     run.startedAt = Date.now() - 18 * 60000 - 24000;
-    const extra = ["twinComets", "firestormFan", "venomDart", "frostShard", "grandCombo",
+    for (const id of ["twinComets", "firestormFan", "venomDart", "frostShard", "grandCombo",
       "heartOfEmber", "patientFlame", "quickJab", "blizzardVeil", "aegisOfDawn",
-      "meteorLedger", "risingTempo", "dawnWard", "shatterIce"];
-    for (const id of extra) run.deck.push(makeCard(id));
+      "meteorLedger", "risingTempo", "dawnWard", "shatterIce"]) run.deck.push(makeCard(id));
     run.deck[0].up = true;
     run.deck[10].up = true;
     run.relics.push("stormGlass", "echoBell", "venomCharm", "frostHeart", "prismGem", "phoenixFeather");
@@ -556,12 +468,8 @@ function stageScene(scene, seed) {
     run.gold = 229;
     run.deck.push(makeCard("twinComets"), makeCard("venomDart"), makeCard("heavyBell"));
     run.relics.push("echoBell");
-    app.reward = {
-      gold: 42,
-      cards: ["grandCombo", "blizzardVeil", "venomHeart"],
-      relic: "frostHeart",
-      potion: "venomFlask",
-    };
+    app.reward = { gold: 42, cards: ["grandCombo", "blizzardVeil", "venomHeart"],
+      relic: "frostHeart", potion: "venomFlask" };
     app.screen = "reward";
     render();
     return;
@@ -578,6 +486,7 @@ function stageScene(scene, seed) {
   run.potions = ["fireFlask", "venomFlask", "frostFlask"];
   app.combat = startCombat(run, boss ? "boss" : "battle");
   const combat = app.combat;
+  const hand = (rows) => rows.map(([uid, id, up]) => ({ uid, id, up: !!up }));
   if (!boss) {
     combat.enemies = ["dawnSerpent", "prismOwl", "tideCrab"].map((id) => {
       const e = spawnEnemy(run.rng, id, run.floor, 0);
@@ -600,23 +509,14 @@ function stageScene(scene, seed) {
     combat.thorns = 3;
     combat.turn = 4;
     combat.cardsPlayedThisTurn = 3;
-    combat.hand = [
-      { uid: "s1", id: "grandCombo", up: false },
-      { uid: "s2", id: "blizzardVeil", up: false },
-      { uid: "s3", id: "patientFlame", up: true },
-      { uid: "s4", id: "venomDart", up: false },
-      { uid: "s5", id: "quickJab", up: false },
-    ];
+    combat.hand = hand([["s1", "grandCombo"], ["s2", "blizzardVeil"], ["s3", "patientFlame", 1],
+      ["s4", "venomDart"], ["s5", "quickJab"]]);
     combat.energy = 3;
     combat.exhaustPile = run.deck.slice(0, 2);
     combat.discardPile = run.deck.slice(2, 6);
     combat.drawPile = run.deck.slice(6, 14);
-    combat.log = [
-      "Turn 4 - COMBO x3 and climbing!",
-      "Venom Dart: Dawn Serpent takes 6 Poison.",
-      "Frost Shard blunts the Prism Owl (Frost 3).",
-      "Echo Bell rings: draw 1.",
-    ];
+    combat.log = ["Turn 4 - COMBO x3 and climbing!", "Venom Dart: Dawn Serpent takes 6 Poison.",
+      "Frost Shard blunts the Prism Owl (Frost 3).", "Echo Bell rings: draw 1."];
   } else {
     combat.enemies[0].hp = 96;
     combat.enemies[0].burn = 4;
@@ -628,131 +528,13 @@ function stageScene(scene, seed) {
     combat.regen = 2;
     combat.turn = 7;
     combat.cardsPlayedThisTurn = 2;
-    combat.hand = [
-      { uid: "b1", id: "meteorLedger", up: false },
-      { uid: "b2", id: "aegisOfDawn", up: false },
-      { uid: "b3", id: "grandCombo", up: false },
-      { uid: "b4", id: "deepBreath", up: false },
-      { uid: "b5", id: "lanternStrike", up: true },
-    ];
+    combat.hand = hand([["b1", "meteorLedger"], ["b2", "aegisOfDawn"], ["b3", "grandCombo"],
+      ["b4", "deepBreath"], ["b5", "lanternStrike", 1]]);
     combat.energy = 3;
     combat.discardPile = run.deck.slice(0, 6);
     combat.drawPile = run.deck.slice(6, 14);
-    combat.log = [
-      "Turn 7 - the Sovereign is below half health!",
-      "It is CHARGING a devastating blow - block!",
-      "Poison and Burn tick every turn.",
-    ];
-  }
-  app.screen = "combat";
-  render();
-}
-
-function stageSceneLegacy(scene, seed) {
-  beginRun("keeper", seed || "ember-dawn-4213");
-  const run = app.run;
-  if (scene === "map") {
-    // Mid-run: walk a believable path up the first six floors.
-    run.deck.push(makeCard("twinComets"), makeCard("oilAndWick"), makeCard("stokeTheCore"), makeCard("firestormFan"));
-    run.deck[3].up = true;
-    run.relics.push("stormGlass", "echoBell");
-    run.potions = ["fireFlask", "galeDraught", null];
-    run.gold = 164;
-    run.hp = 61;
-    let node = run.map.floors[0][1];
-    for (let f = 0; f < 6; f++) {
-      node.visited = true;
-      run.nodeId = node.id;
-      run.floor = node.floor;
-      const nextId = node.next[0];
-      node = run.map.byId[nextId];
-    }
-    app.screen = "map";
-    render();
-    return;
-  }
-  if (scene === "reward") {
-    run.floor = 5;
-    run.hp = 58;
-    run.gold = 187;
-    run.deck.push(makeCard("twinComets"), makeCard("mistVeil"), makeCard("heavyBell"));
-    run.relics.push("echoBell");
-    app.reward = {
-      gold: 42,
-      cards: ["heartOfEmber", "firestormFan", "meteorLedger"],
-      relic: "thornCrown",
-      potion: "dawnElixir",
-    };
-    run.gold += app.reward.gold;
-    app.screen = "reward";
-    render();
-    return;
-  }
-  // cover and boss: live combat, mid-turn, everything on show.
-  run.floor = scene === "boss" ? 13 : 7;
-  run.hp = scene === "boss" ? 54 : 63;
-  run.gold = 212;
-  run.deck.push(makeCard("twinComets"), makeCard("firestormFan"), makeCard("stokeTheCore"),
-    makeCard("oilAndWick"), makeCard("bellowsGuard"), makeCard("skyhook"));
-  run.deck[0].up = true;
-  run.relics.push("stormGlass", "echoBell", "thornCrown");
-  run.potions = ["fireFlask", "galeDraught", "dawnElixir"];
-  app.combat = startCombat(run, scene === "boss" ? "boss" : "battle");
-  const combat = app.combat;
-  if (scene === "cover") {
-    // A dramatic three-spirit fight with statuses already burning.
-    while (combat.enemies.length < 3) {
-      const extra = startCombat(run, "battle").enemies[0];
-      combat.enemies.push(extra);
-    }
-    combat.enemies[0].burn = 4;
-    combat.enemies[1].vuln = 2;
-    combat.enemies[2].weak = 1;
-    combat.enemies[0].hp = Math.round(combat.enemies[0].maxHp * 0.62);
-    combat.enemies[1].hp = Math.round(combat.enemies[1].maxHp * 0.8);
-    combat.playerBlock = 9;
-    combat.str = 2;
-    combat.thorns = 3;
-    combat.turn = 3;
-    combat.hand = [
-      { uid: "s1", id: "twinComets", up: true },
-      { uid: "s2", id: "firestormFan", up: false },
-      { uid: "s3", id: "wardingFlame", up: false },
-      { uid: "s4", id: "oilAndWick", up: false },
-      { uid: "s5", id: "sparkKindle", up: false },
-    ];
-    combat.energy = 3;
-    combat.discardPile = run.deck.slice(0, 4);
-    combat.drawPile = run.deck.slice(4, 12);
-    combat.log = [
-      "Turn 3 - your move, keeper.",
-      "Oil and Wick set the Gust Imp ablaze (Burn 4).",
-      "Crack the Light: Rain Wraith is Vulnerable.",
-      "Echo Bell rings: draw 1.",
-    ];
-  } else {
-    combat.enemies[0].hp = 118;
-    combat.enemies[0].burn = 3;
-    combat.enemies[0].block = 12;
-    combat.playerBlock = 14;
-    combat.str = 3;
-    combat.regen = 2;
-    combat.turn = 6;
-    combat.hand = [
-      { uid: "b1", id: "meteorLedger", up: false },
-      { uid: "b2", id: "aegisOfDawn", up: false },
-      { uid: "b3", id: "emberToss", up: true },
-      { uid: "b4", id: "deepBreath", up: false },
-      { uid: "b5", id: "lanternStrike", up: true },
-    ];
-    combat.energy = 3;
-    combat.discardPile = run.deck.slice(0, 6);
-    combat.drawPile = run.deck.slice(6, 14);
-    combat.log = [
-      "Turn 6 - the Sovereign is below half health!",
-      "It ENRAGES: +3 Strength. Block the charge!",
-      "Your Burn ticks for 3 each turn.",
-    ];
+    combat.log = ["Turn 7 - the Sovereign is below half health!",
+      "It is CHARGING a devastating blow - block!", "Poison and Burn tick every turn."];
   }
   app.screen = "combat";
   render();
